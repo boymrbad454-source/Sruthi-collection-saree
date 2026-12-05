@@ -1,0 +1,51 @@
+const $=s=>document.querySelector(s),app=$('#app'),LS=(k,d)=>JSON.parse(localStorage.getItem(k)||d),save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let DEMO=true,cart=LS('cart','[]'),wish=LS('wish','[]'),P=[];const inr=n=>'₹'+n.toLocaleString('en-IN');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tok=()=>localStorage.getItem('token');
+async function api(u,o={}){const r=await fetch('/api'+u,{...o,headers:{'Content-Type':'application/json',...(tok()?{Authorization:'Bearer '+tok()}:{})},body:o.body&&JSON.stringify(o.body)});const j=await r.json();if(!r.ok)throw new Error(j.error||'Error');return j;}
+function toast(m){const t=$('#toast');t.textContent=m;t.className='s';setTimeout(()=>t.className='',2200);}
+// saree artwork (SVG drape) - set products.image to a real photo URL to override
+function art(p){const a=p.color,b=p.color2,i=p.id;return p.image?`<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">`:
+`<svg viewBox="0 0 300 400" role="img" aria-label="${esc(p.name)}"><defs><linearGradient id="g${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".55" stop-color="${a}" stop-opacity=".78"/><stop offset="1" stop-color="${b}" stop-opacity=".5"/></linearGradient><pattern id="p${i}" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M13 3l4 10-4 10-4-10z" fill="${b}" opacity=".55"/></pattern></defs>
+<rect width="300" height="400" fill="url(#g${i})"/><rect width="300" height="400" fill="url(#p${i})" opacity=".5"/>
+<path d="M0 330C80 290 140 380 300 320V400H0z" fill="${b}"/><path d="M0 346C80 306 140 396 300 336" stroke="#fff" stroke-opacity=".6" fill="none" stroke-width="2"/>
+<path d="M205 0C240 120 150 240 300 400V0z" fill="${b}" opacity=".35"/><path d="M-10 90C100 130 180 40 310 110" stroke="#fff" stroke-opacity=".25" fill="none" stroke-width="22"/></svg>`;}
+function card(p){return `<article class="card"><button class="heart ${wish.includes(p.id)?'on':''}" data-w="${p.id}" aria-label="Wishlist">♥</button><a class="im" href="#/product/${p.id}">${art(p)}</a><div class="in"><h3>${esc(p.name)}</h3><div class="price">${inr(p.price)}</div><button class="btn" style="margin-top:10px;padding:9px 18px" data-a="${p.id}">Add to bag</button></div></article>`;}
+const list=(t,ps)=>`<section class="view"><h2 class="t">${t}</h2><div class="grid">${ps.length?ps.map(card).join(''):'<p>Nothing here yet. Browse the <a href="#/new" style="color:var(--gold)">new arrivals</a>.</p>'}</div></section>`;
+const R={
+ '':()=>`<div class="view"><section class="hero"><div><h1>Woven in gold, worn for generations</h1><p>Kanchipuram silks, designer drapes and bridal sarees, chosen by Sruthi Collection for the moments that matter.</p><a class="btn" href="#/new">Shop new arrivals</a> <a class="btn o" href="#/wedding">Wedding collection</a></div>
+ <div class="stage"><div class="ring">${P.slice(0,8).map((p,i)=>`<div class="c" style="transform:rotateY(${i*45}deg) translateZ(300px)">${art(p)}</div>`).join('')}</div></div></section>
+ <section><h2 class="t">Shop by collection</h2><div class="cats"><a href="#/silk">Silk Sarees</a><a href="#/designer">Designer Sarees</a><a href="#/wedding">Wedding Collection</a></div></section>
+ <section style="background:var(--soft)"><h2 class="t">Just arrived</h2><div class="grid">${P.filter(p=>p.is_new).slice(0,4).map(card).join('')}</div></section></div>`,
+ new:()=>list('New Arrivals',P.filter(p=>p.is_new)),silk:()=>list('Silk Sarees',P.filter(p=>p.category=='silk')),
+ designer:()=>list('Designer Sarees',P.filter(p=>p.category=='designer')),wedding:()=>list('Wedding Collection',P.filter(p=>p.category=='wedding')),
+ product:id=>{const p=P.find(x=>x.id==id);if(!p)return list('Not found',[]);return `<section class="view detail"><div class="im">${art(p)}</div><div><h1 style="font-size:44px">${esc(p.name)}</h1><p class="price" style="font-size:26px">${inr(p.price)}</p><p style="margin:16px 0">${esc(p.description)}</p><p><span class="pill">${esc(p.fabric)}</span> <span class="pill">6.3 m with blouse piece</span></p><p style="margin:22px 0"><button class="btn" data-a="${p.id}">Add to bag</button> <button class="btn o" data-w="${p.id}">${wish.includes(p.id)?'Saved':'Save to wishlist'}</button></p><p style="font-size:14px">Free shipping across India. Secure UPI payment through PhonePe.</p></div></section>`;},
+ wishlist:()=>list('Wishlist',P.filter(p=>wish.includes(p.id))),
+ cart:()=>{const rows=cart.map(c=>({p:P.find(p=>p.id==c.id),q:c.qty})).filter(x=>x.p);const tot=rows.reduce((s,x)=>s+x.p.price*x.q,0);
+  return `<section class="view"><h2 class="t">Your bag</h2><div style="max-width:760px;margin:auto">${rows.map(x=>`<div class="row"><div class="th">${art(x.p)}</div><div class="g"><h3>${esc(x.p.name)}</h3><span class="price">${inr(x.p.price)}</span></div><div class="qty"><button data-q="${x.p.id}" data-d="-1">−</button> ${x.q} <button data-q="${x.p.id}" data-d="1">+</button></div><button class="btn o" style="padding:6px 14px" data-r="${x.p.id}">Remove</button></div>`).join('')||'<p>Your bag is empty. <a href="#/new" style="color:var(--gold)">Start shopping</a></p>'}
+  ${rows.length?`<h3 style="text-align:right;margin:20px 0">Total ${inr(tot)}</h3><p style="text-align:right"><a class="btn" href="#/checkout">Proceed to checkout</a></p>`:''}</div></section>`;},
+ checkout:()=>{if(!tok()){return location.hash='#/account',''}return `<section class="view"><h2 class="t">Checkout</h2><form id="co" class="box"><input name="name" placeholder="Full name" required><input name="phone" placeholder="Mobile number" pattern="[0-9]{10}" required><input name="line" placeholder="Address" required><input name="city" placeholder="City" required><input name="pin" placeholder="PIN code" pattern="[0-9]{6}" required><button class="btn">${DEMO?'Place order (demo payment)':'Pay with PhonePe (UPI)'}</button><small>${DEMO?'Demo mode: no real money is charged.':"You will be redirected to PhonePe's secure page. We never see or store your payment details."}</small></form></section>`;},
+ account:()=>tok()?`<section class="view box"><h2 class="t">Hello, ${esc(localStorage.getItem('uname'))}</h2><a class="btn" href="#/orders">My orders</a><button class="btn o" id="out">Log out</button></section>`:
+  `<section class="view"><h2 class="t">Welcome</h2><div class="grid" style="max-width:900px;margin:auto"><form id="lg" class="box"><h3>Login</h3><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button class="btn">Login</button></form><form id="rg" class="box"><h3>Create account</h3><input name="name" placeholder="Name" required><input name="email" type="email" placeholder="Email" required><input name="phone" placeholder="Mobile"><input name="password" type="password" minlength="8" placeholder="Password (8+ characters)" required><button class="btn">Register</button></form></div></section>`,
+ contact:()=>`<section class="view"><h2 class="t">Contact us</h2><form id="ct" class="box"><input name="name" placeholder="Name" required><input name="email" type="email" placeholder="Email" required><textarea name="message" rows="5" placeholder="How can we help?" required></textarea><button class="btn">Send message</button></form></section>`
+};
+async function orders(){if(!tok()){location.hash='#/account';return;}app.innerHTML='<section class="view"><h2 class="t">Order history</h2><div id="ol" style="max-width:760px;margin:auto">Loading…</div></section>';
+ try{const o=await api('/orders');$('#ol').innerHTML=o.map(x=>`<div class="row"><div class="g"><b>${x.id}</b><br>${x.items.map(i=>esc(i.name)+' ×'+i.qty).join(', ')}</div><div>${inr(x.total)}<br><span class="pill">${x.status}</span></div></div>`).join('')||'No orders yet.';}catch(e){$('#ol').textContent=e.message;}}
+function tilt(){document.querySelectorAll('.card').forEach(c=>{c.onmousemove=e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;c.style.transform=`rotateY(${x*10}deg) rotateX(${-y*10}deg) translateZ(8px)`};c.onmouseleave=()=>c.style.transform='';});}
+function counts(){$('#cc').textContent=cart.reduce((s,c)=>s+c.qty,0);$('#wc').textContent=wish.length;$('#acc').textContent=tok()?'Account':'Login';save('cart',cart);save('wish',wish);}
+async function route(){const[,k,arg]=location.hash.split('/');$('#links').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'});
+ if(k=='orders')await orders();else{const f=R[k||''];app.innerHTML=f?f(arg):R[''](); }tilt();counts();}
+document.addEventListener('click',e=>{const t=e.target,d=t.dataset;
+ if(d.a){const c=cart.find(x=>x.id==d.a);c?c.qty++:cart.push({id:+d.a,qty:1});counts();toast('Added to your bag');}
+ if(d.w){const i=wish.indexOf(+d.w);i<0?wish.push(+d.w):wish.splice(i,1);counts();t.classList.toggle('on');if(location.hash=='#/wishlist')route();}
+ if(d.q){const c=cart.find(x=>x.id==d.q);c.qty=Math.max(1,Math.min(10,c.qty+ +d.d));route();}
+ if(d.r){cart=cart.filter(x=>x.id!=d.r);route();}
+ if(t.id=='out'){localStorage.removeItem('token');route();}
+ if(t.id=='menuBtn')$('#links').classList.toggle('open');});
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));
+ try{if(f.id=='lg'||f.id=='rg'){const j=await api(f.id=='lg'?'/login':'/register',{method:'POST',body:v});localStorage.setItem('token',j.token);localStorage.setItem('uname',j.name);location.hash=cart.length?'#/checkout':'#/';route();}
+ if(f.id=='ct'){await api('/contact',{method:'POST',body:v});f.reset();toast('Message sent. We will reply soon.');}
+ if(f.id=='co'){f.querySelector('button').disabled=true;const j=await api('/checkout',{method:'POST',body:{items:cart,address:v}});cart=[];counts();location.href=j.redirectUrl;}}
+ catch(x){toast(x.message);f.querySelector('button').disabled=false;}});
+window.addEventListener('hashchange',route);
+Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/products').then(r=>r.json())]).then(([c,d])=>{DEMO=c.demo;P=d;route();}).catch(()=>{app.innerHTML='<section><h2 class="t">We could not load the store</h2><p style="text-align:center">Please refresh the page.</p></section>';});
